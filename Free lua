@@ -1,0 +1,481 @@
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- ===================== CLEANUP =====================
+if CoreGui:FindFirstChild("N12SHubGui") then CoreGui.N12SHubGui:Destroy() end
+
+-- ===================== VARIABLES =====================
+local antiRagdollEnabled = false
+local antiRagdollConnections = {}
+local antiRagdollSafeCFrame = nil
+local antiRagdollIsRecovering = false
+local character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local humanoidRootPart = character:WaitForChild("HumanoidRootPart")
+
+local playerESPEnabled = false
+local playerConnections = {}
+local characterConnections = {}
+
+local timerESPEnabled = false
+local plotBillboards = {}
+
+-- ===================== GUI =====================
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "N12SHubGui"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = CoreGui
+
+local C_BG     = Color3.fromRGB(0, 0, 0)
+local C_PANEL  = Color3.fromRGB(8, 8, 8)
+local C_MID    = Color3.fromRGB(22, 22, 22)
+local C_ACCENT = Color3.fromRGB(180, 180, 180)
+local C_WHITE  = Color3.fromRGB(255, 255, 255)
+local C_ON     = Color3.fromRGB(90, 90, 90)
+local C_OFF    = Color3.fromRGB(28, 28, 28)
+local C_DOT_ON = Color3.fromRGB(255, 255, 255)
+
+-- Main frame
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(0, 175, 0, 195)
+mainFrame.Position = UDim2.new(1, -190, 0.5, -97)
+mainFrame.AnchorPoint = Vector2.new(0, 0.5)
+mainFrame.BackgroundColor3 = C_PANEL
+mainFrame.BackgroundTransparency = 0.3
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Parent = screenGui
+
+Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 10)
+
+local borderStroke = Instance.new("UIStroke", mainFrame)
+borderStroke.Thickness = 1.2
+borderStroke.Color = C_ACCENT
+borderStroke.Transparency = 0.3
+
+local borderGradient = Instance.new("UIGradient", borderStroke)
+borderGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(100, 100, 100)),
+    ColorSequenceKeypoint.new(0.50, Color3.fromRGB(255, 255, 255)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(100, 100, 100))
+})
+task.spawn(function()
+    while task.wait(0.01) do
+        borderGradient.Rotation = (borderGradient.Rotation + 2) % 360
+    end
+end)
+
+-- Title
+local titleLabel = Instance.new("TextLabel", mainFrame)
+titleLabel.Size = UDim2.new(1, 0, 0, 32)
+titleLabel.Position = UDim2.new(0, 0, 0, 4)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "N12S HUB"
+titleLabel.TextColor3 = C_WHITE
+titleLabel.TextSize = 15
+titleLabel.Font = Enum.Font.GothamBlack
+titleLabel.TextStrokeTransparency = 0.5
+titleLabel.TextStrokeColor3 = C_BG
+
+local underline = Instance.new("Frame", mainFrame)
+underline.Size = UDim2.new(0.8, 0, 0, 1)
+underline.Position = UDim2.new(0.1, 0, 0, 36)
+underline.BackgroundColor3 = C_ACCENT
+underline.BorderSizePixel = 0
+
+-- ===================== TOGGLE FUNCTION =====================
+local function createToggle(labelText, posY, callback)
+    local container = Instance.new("Frame", mainFrame)
+    container.Size = UDim2.new(1, -16, 0, 30)
+    container.Position = UDim2.new(0, 8, 0, posY)
+    container.BackgroundColor3 = C_MID
+    container.BorderSizePixel = 0
+    Instance.new("UICorner", container).CornerRadius = UDim.new(0, 6)
+    local cs = Instance.new("UIStroke", container)
+    cs.Color = C_ACCENT cs.Thickness = 0.8 cs.Transparency = 0.5
+
+    local lbl = Instance.new("TextLabel", container)
+    lbl.Size = UDim2.new(1, -50, 1, 0)
+    lbl.Position = UDim2.new(0, 8, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = labelText
+    lbl.TextColor3 = C_WHITE
+    lbl.TextSize = 9
+    lbl.Font = Enum.Font.GothamMedium
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+
+    local btn = Instance.new("TextButton", container)
+    btn.Size = UDim2.new(0, 34, 0, 17)
+    btn.Position = UDim2.new(1, -40, 0.5, -8)
+    btn.BackgroundColor3 = C_OFF
+    btn.Text = ""
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(1, 0)
+    local bs = Instance.new("UIStroke", btn)
+    bs.Color = C_ACCENT bs.Thickness = 0.8 bs.Transparency = 0.4
+
+    local dot = Instance.new("Frame", btn)
+    dot.Size = UDim2.new(0, 12, 0, 12)
+    dot.Position = UDim2.new(0, 2, 0.5, -6)
+    dot.BackgroundColor3 = C_WHITE
+    Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+
+    local active = false
+    btn.MouseButton1Click:Connect(function()
+        active = not active
+        TweenService:Create(dot, TweenInfo.new(0.15), {
+            Position = active and UDim2.new(1, -14, 0.5, -6) or UDim2.new(0, 2, 0.5, -6)
+        }):Play()
+        TweenService:Create(btn, TweenInfo.new(0.15), {
+            BackgroundColor3 = active and C_ON or C_OFF
+        }):Play()
+        callback(active)
+    end)
+end
+
+-- ===================== ANTI RAGDOLL =====================
+local ANTI_RAGDOLL_CONFIG = {
+    UPDATE_RATE = 0.03,
+    ANCHOR_ON_RECOVER = true,
+    CLEAR_CONSTRAINTS = true,
+    CLEAR_ATTACHMENTS = true,
+    RESET_VELOCITY = true,
+}
+
+local function clearAntiRagdollConnections()
+    for _, conn in ipairs(antiRagdollConnections) do
+        if conn and conn.Connected then conn:Disconnect() end
+    end
+    antiRagdollConnections = {}
+end
+
+local function recoverFromRagdoll()
+    if antiRagdollIsRecovering or not antiRagdollEnabled then return end
+    antiRagdollIsRecovering = true
+    local root = character:FindFirstChild("HumanoidRootPart")
+    local hum = character:FindFirstChildOfClass("Humanoid")
+    if not root or not hum then antiRagdollIsRecovering = false return end
+    if ANTI_RAGDOLL_CONFIG.ANCHOR_ON_RECOVER then root.Anchored = true end
+    RunService.Heartbeat:Wait()
+    root.CFrame = antiRagdollSafeCFrame
+    if ANTI_RAGDOLL_CONFIG.ANCHOR_ON_RECOVER then root.Anchored = false end
+    hum:ChangeState(Enum.HumanoidStateType.Running)
+    hum.PlatformStand = false
+    if ANTI_RAGDOLL_CONFIG.CLEAR_ATTACHMENTS or ANTI_RAGDOLL_CONFIG.CLEAR_CONSTRAINTS then
+        for _, obj in character:GetDescendants() do
+            if (ANTI_RAGDOLL_CONFIG.CLEAR_ATTACHMENTS and obj:IsA("Attachment")) or
+               (ANTI_RAGDOLL_CONFIG.CLEAR_CONSTRAINTS and obj:IsA("Constraint")) then
+                pcall(function() obj:Destroy() end)
+            end
+        end
+    end
+    if ANTI_RAGDOLL_CONFIG.RESET_VELOCITY then
+        for _, part in character:GetChildren() do
+            if part:IsA("BasePart") then
+                part.Velocity = Vector3.new()
+                part.RotVelocity = Vector3.new()
+            end
+        end
+    end
+    antiRagdollIsRecovering = false
+end
+
+local function monitorPart(part)
+    if not part:IsA("BasePart") then return end
+    local conn = part.ChildAdded:Connect(function(child)
+        if not antiRagdollEnabled then return end
+        local class = child.ClassName
+        if class == "Attachment" or string.find(class, "Constraint") then
+            pcall(function() child:Destroy() end)
+            if humanoid:GetState() == Enum.HumanoidStateType.Physics then
+                task.spawn(recoverFromRagdoll)
+            end
+        end
+    end)
+    table.insert(antiRagdollConnections, conn)
+end
+
+local function initAntiRagdoll(char)
+    clearAntiRagdollConnections()
+    character = char
+    humanoid = char:WaitForChild("Humanoid")
+    humanoidRootPart = char:WaitForChild("HumanoidRootPart")
+    antiRagdollSafeCFrame = humanoidRootPart.CFrame
+    antiRagdollIsRecovering = false
+
+    local updateConn = RunService.Heartbeat:Connect(function()
+        if not antiRagdollEnabled or not character.Parent or humanoid.Health <= 0 then return end
+        antiRagdollSafeCFrame = humanoidRootPart.CFrame
+    end)
+    table.insert(antiRagdollConnections, updateConn)
+
+    local stateConn = humanoid.StateChanged:Connect(function(_, new)
+        if antiRagdollEnabled and new == Enum.HumanoidStateType.Physics and not antiRagdollIsRecovering then
+            task.spawn(recoverFromRagdoll)
+        end
+    end)
+    table.insert(antiRagdollConnections, stateConn)
+
+    for _, part in char:GetChildren() do monitorPart(part) end
+    local childConn = char.ChildAdded:Connect(monitorPart)
+    table.insert(antiRagdollConnections, childConn)
+
+    for _, obj in char:GetDescendants() do
+        if obj:IsA("Attachment") or obj:IsA("Constraint") then
+            pcall(function() obj:Destroy() end)
+        end
+    end
+end
+
+local function toggleAntiRagdoll(value)
+    antiRagdollEnabled = value
+    if value then
+        if character and character.Parent then initAntiRagdoll(character) end
+    else
+        clearAntiRagdollConnections()
+    end
+end
+
+LocalPlayer.CharacterAdded:Connect(function(char)
+    character = char
+    humanoid = char:WaitForChild("Humanoid")
+    humanoidRootPart = char:WaitForChild("HumanoidRootPart")
+    if antiRagdollEnabled then
+        task.wait(0.5)
+        initAntiRagdoll(char)
+    end
+end)
+
+-- ===================== PLAYER ESP =====================
+local function clearCharacterESP(char)
+    if not char then return end
+    local head = char:FindFirstChild("Head")
+    if head then
+        local tag = head:FindFirstChild("NameTag")
+        if tag then tag:Destroy() end
+    end
+    for _, obj in ipairs(char:GetDescendants()) do
+        if obj:IsA("Highlight") and obj.Name == "ChamsHighlight" then obj:Destroy() end
+    end
+    local conns = characterConnections[char]
+    if conns then
+        for _, conn in pairs(conns) do
+            if conn.Connected then conn:Disconnect() end
+        end
+        characterConnections[char] = nil
+    end
+end
+
+local function setupCharacterESP(char, plr)
+    if not char or char == LocalPlayer.Character then return end
+    if characterConnections[char] then return end
+
+    local head = char:WaitForChild("Head", 5)
+    if not head then return end
+
+    local oldTag = head:FindFirstChild("NameTag")
+    if oldTag then oldTag:Destroy() end
+
+    local bb = Instance.new("BillboardGui")
+    bb.Name = "NameTag"
+    bb.Adornee = head
+    bb.Size = UDim2.new(0, 100, 0, 28)
+    bb.StudsOffset = Vector3.new(0, 3, 0)
+    bb.AlwaysOnTop = true
+
+    local frame = Instance.new("Frame", bb)
+    frame.Size = UDim2.new(1, 0, 1, 0)
+    frame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    frame.BackgroundTransparency = 0.35
+    Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 6)
+
+    local label = Instance.new("TextLabel", frame)
+    label.Size = UDim2.new(1, -6, 1, -4)
+    label.Position = UDim2.new(0, 3, 0, 2)
+    label.BackgroundTransparency = 1
+    label.Text = plr.Name
+    label.TextColor3 = Color3.new(1, 1, 1)
+    label.TextStrokeTransparency = 0
+    label.TextScaled = true
+    label.Font = Enum.Font.GothamBold
+    bb.Parent = head
+
+    -- Highlight à travers les murs
+    local highlight = Instance.new("Highlight")
+    highlight.Name = "ChamsHighlight"
+    highlight.Adornee = char
+    highlight.FillColor = Color3.fromRGB(255, 50, 50)
+    highlight.OutlineColor = Color3.fromRGB(255, 50, 50)
+    highlight.FillTransparency = 0.6
+    highlight.OutlineTransparency = 0
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Parent = CoreGui
+
+    local descConn = char.AncestryChanged:Connect(function()
+        if not char:IsDescendantOf(Workspace) then
+            clearCharacterESP(char)
+            highlight:Destroy()
+        end
+    end)
+
+    characterConnections[char] = { ancestry = descConn }
+end
+
+local function togglePlayerESP(value)
+    playerESPEnabled = value
+    if value then
+        local function onPlayerAdded(plr)
+            if plr == LocalPlayer then return end
+            plr.CharacterAdded:Connect(function(char)
+                task.wait(0.1)
+                setupCharacterESP(char, plr)
+            end)
+            if plr.Character then setupCharacterESP(plr.Character, plr) end
+        end
+        playerConnections.playerAdded = Players.PlayerAdded:Connect(onPlayerAdded)
+        for _, plr in ipairs(Players:GetPlayers()) do onPlayerAdded(plr) end
+        Players.PlayerRemoving:Connect(function(plr)
+            if plr.Character then clearCharacterESP(plr.Character) end
+        end)
+    else
+        if playerConnections.playerAdded then
+            playerConnections.playerAdded:Disconnect()
+            playerConnections.playerAdded = nil
+        end
+        for char, _ in pairs(characterConnections) do clearCharacterESP(char) end
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer and plr.Character then clearCharacterESP(plr.Character) end
+        end
+        characterConnections = {}
+    end
+end
+
+-- ===================== TIMER ESP =====================
+local function createBillboardGui(parentPart)
+    local billboardGui = Instance.new("BillboardGui")
+    billboardGui.Name = "CustomTimerGui"
+    billboardGui.AlwaysOnTop = true
+    billboardGui.Size = UDim2.new(20, 0, 6, 0)
+    billboardGui.StudsOffset = Vector3.new(0, 8, 0)
+    billboardGui.Adornee = parentPart
+    billboardGui.MaxDistance = 1000
+
+    local textLabel = Instance.new("TextLabel")
+    textLabel.Size = UDim2.new(1, 0, 1, 0)
+    textLabel.BackgroundTransparency = 1
+    textLabel.TextColor3 = Color3.new(1, 1, 1)
+    textLabel.TextScaled = true
+    textLabel.Font = Enum.Font.GothamBold
+    textLabel.TextStrokeTransparency = 0
+    textLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
+    textLabel.Text = ""
+    textLabel.Name = "TextLabel"
+    textLabel.Parent = billboardGui
+    billboardGui.Parent = parentPart
+    return billboardGui
+end
+
+local function removePlotESP(plot)
+    local gui = plotBillboards[plot]
+    if gui and gui.Parent then gui:Destroy() end
+    plotBillboards[plot] = nil
+end
+
+local function createPlotBillboard(plot)
+    if plotBillboards[plot] then return end
+    local mainPart = plot:FindFirstChild("Purchases")
+        and plot.Purchases:FindFirstChild("PlotBlock")
+        and plot.Purchases.PlotBlock:FindFirstChild("Main")
+    if not mainPart then return end
+    local gui = createBillboardGui(mainPart)
+    plotBillboards[plot] = gui
+end
+
+local function updateTimers()
+    if not timerESPEnabled then return end
+    for plot, gui in pairs(plotBillboards) do
+        if plot.Parent and gui.Parent then
+            local ok, txt = pcall(function()
+                return plot.Purchases.PlotBlock.Main.BillboardGui.RemainingTime.Text
+            end)
+            local lbl = gui:FindFirstChild("TextLabel")
+            if lbl then
+                if ok then
+                    lbl.Text = txt == "0s" and "Unlocked" or txt
+                    lbl.TextColor3 = txt == "0s" and Color3.fromRGB(0, 255, 0) or Color3.new(1, 1, 1)
+                else
+                    lbl.Text = ""
+                end
+            end
+        else
+            removePlotESP(plot)
+        end
+    end
+end
+
+local timerConnections = {}
+
+local function toggleTimerESP(value)
+    timerESPEnabled = value
+    if value then
+        local plotsFolder = Workspace:WaitForChild("Plots", 10)
+        if not plotsFolder then return end
+
+        for plot, _ in pairs(plotBillboards) do removePlotESP(plot) end
+
+        for _, plot in ipairs(plotsFolder:GetChildren()) do
+            if plot:IsA("Model") then createPlotBillboard(plot) end
+        end
+
+        timerConnections[1] = plotsFolder.ChildAdded:Connect(function(plot)
+            if plot:IsA("Model") then createPlotBillboard(plot) end
+        end)
+        timerConnections[2] = plotsFolder.ChildRemoved:Connect(removePlotESP)
+        timerConnections[3] = RunService.RenderStepped:Connect(updateTimers)
+    else
+        for _, conn in pairs(timerConnections) do
+            if conn then conn:Disconnect() end
+        end
+        timerConnections = {}
+        for plot, _ in pairs(plotBillboards) do removePlotESP(plot) end
+    end
+end
+
+-- ===================== CREATE TOGGLES =====================
+createToggle("Anti Ragdoll",  44, toggleAntiRagdoll)
+createToggle("Player ESP",    82, togglePlayerESP)
+createToggle("Timer ESP",    120, toggleTimerESP)
+
+-- ===================== DRAG =====================
+local dragging, dragStart, startPos
+
+mainFrame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = mainFrame.Position
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragStart
+        mainFrame.Position = UDim2.new(
+            startPos.X.Scale, startPos.X.Offset + delta.X,
+            startPos.Y.Scale, startPos.Y.Offset + delta.Y
+        )
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
